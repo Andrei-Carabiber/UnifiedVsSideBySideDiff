@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Scenario preview</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .controls { display: flex; gap: 16px; align-items: center; margin-bottom: 24px; }
+    .scenario { margin-bottom: 48px; }
+    .scenario h2 { font-size: 18px; margin: 0 0 4px; }
+    .meta { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+    .request { padding: 8px 12px; background: var(--panel); border-radius: 6px; margin: 0 0 12px; }
+    .slot { margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Scenario preview</h1>
+    <p class="meta">Not part of the experiment. Shows every scenario in both layouts, to check the materials.</p>
+    <div class="controls">
+      <label>Track
+        <select id="track">
+          <option value="code">Code</option>
+          <option value="text">Text</option>
+        </select>
+      </label>
+    </div>
+    <div id="list"></div>
+  </main>
+
+  <script src="scenarios.js"></script>
+  <script src="diff.js"></script>
+  <script src="render.js"></script>
+  <script>
+    const list = document.getElementById("list");
+    const trackSelect = document.getElementById("track");
+    const fromUrl = new URLSearchParams(location.search).get("track");
+    if (fromUrl === "text" || fromUrl === "code") trackSelect.value = fromUrl;
+
+    function show() {
+      const track = trackSelect.value;
+      list.replaceChildren();
+      for (const s of [...PRACTICE, ...SCENARIOS]) {
+        const section = el("section", "scenario");
+        section.append(
+          el("h2", null, s.id + " – " + s.topic),
+          el("p", "meta",
+            "Answer: " + (s.correct ? "Yes" : "No") +
+            " · changed lines: " + s.changedLines +
+            (s.unintended ? " · unintended: " + s.unintended : "")),
+          el("p", "request", s.request + " Everything else must stay the same.")
+        );
+        for (const layout of ["unified", "split"]) {
+          const slot = el("div", "slot");
+          renderDiff(slot, s[track].before, s[track].after, layout, track);
+          section.append(slot);
+        }
+        list.append(section);
+      }
+    }
+
+    trackSelect.addEventListener("change", show);
+    show();
+  </script>
+</body>
+</html>
