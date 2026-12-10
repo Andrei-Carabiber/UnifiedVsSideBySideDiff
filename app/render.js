@@ -83,15 +83,15 @@ function renderSplit(ops) {
   return table;
 }
 
-// layout: "unified" | "split"      track: "code" | "text"
+// layout: "unified" | "side_by_side"      track: "code" | "text"
 function renderDiff(container, before, after, layout, track) {
   const ops = diffLines(before, after);
   const box = el("div", "diff-box track-" + track);
   const bar = el("div", "diff-bar");
   bar.append(
-    el("span", "diff-title", layout === "split" ? "Side-by-side" : "Unified"),
+    el("span", "diff-title", layout === "side_by_side" ? "Side-by-side" : "Unified"),
     legend()
   );
-  box.append(bar, layout === "split" ? renderSplit(ops) : renderUnified(ops));
+  box.append(bar, layout === "side_by_side" ? renderSplit(ops) : renderUnified(ops));
   container.replaceChildren(box);
 }

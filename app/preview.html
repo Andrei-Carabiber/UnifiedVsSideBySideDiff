@@ -51,7 +51,7 @@
             (s.unintended ? " · unintended: " + s.unintended : "")),
           el("p", "request", s.request + " Everything else must stay the same.")
         );
-        for (const layout of ["unified", "split"]) {
+        for (const layout of ["unified", "side_by_side"]) {
           const slot = el("div", "slot");
           renderDiff(slot, s[track].before, s[track].after, layout, track);
           section.append(slot);
