@@ -89,7 +89,7 @@ function renderDiff(container, before, after, layout, track) {
   const box = el("div", "diff-box track-" + track);
   const bar = el("div", "diff-bar");
   bar.append(
-    el("span", "diff-title", layout === "side_by_side" ? "Side-by-side" : "Unified"),
+    el("span", "diff-title", "Changes"),
     legend()
   );
   box.append(bar, layout === "side_by_side" ? renderSplit(ops) : renderUnified(ops));

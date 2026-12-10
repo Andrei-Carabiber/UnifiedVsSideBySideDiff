@@ -1,5 +1,5 @@
 // The screens of the experiment, in order:
-// welcome -> background form -> instructions -> practice -> tasks -> end
+// welcome -> three questions -> instructions -> practice -> tasks -> end
 //
 // Needs config.js, scenarios.js, diff.js, render.js, experiment.js and
 // storage.js loaded first.
@@ -7,6 +7,10 @@
 const QUESTION =
   "Does this modification implement the request without introducing any unintended changes?";
 const REQUEST_SUFFIX = " Everything else must stay the same.";
+
+// Clicks in the first moments of a task are ignored, so a double click on
+// the previous answer cannot answer the next task by accident.
+const MIN_ANSWER_MS = 400;
 
 const app = document.getElementById("app");
 
@@ -18,6 +22,7 @@ const state = {
   track: null,
   list: null,
   inTask: false,
+  breakRequested: false,
 };
 
 function uuid() {
@@ -29,11 +34,12 @@ function uuid() {
   return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join("-");
 }
 
-function show(...nodes) {
-  const screen = el("div", "screen");
-  screen.append(...nodes);
-  app.replaceChildren(screen);
-  window.scrollTo(0, 0);
+// ---------- small building blocks ----------
+
+function box(className, ...nodes) {
+  const node = el("div", className);
+  node.append(...nodes);
+  return node;
 }
 
 function button(label, onClick, className) {
@@ -49,6 +55,24 @@ function bulletList(items) {
   return ul;
 }
 
+// The little red/green mark and the study name.
+function brand() {
+  const mark = box("mark", el("i", "mark-del"), el("i", "mark-add"));
+  return box("brand", mark, el("span", null, "Review study"));
+}
+
+// Text screens sit in a narrow card; task screens use the full width.
+function show(kind, ...nodes) {
+  const screen = el("div", "screen " + kind);
+  screen.append(...nodes);
+  app.replaceChildren(screen);
+  window.scrollTo(0, 0);
+}
+
+function showCard(...nodes) {
+  show("narrow", brand(), box("card", ...nodes));
+}
+
 // ---------- 1. welcome ----------
 
 function welcomeScreen() {
@@ -57,10 +81,10 @@ function welcomeScreen() {
   const consent = el("input");
   consent.type = "checkbox";
   consent.id = "consent";
-  const consentLabel = el("label", "check");
-  consentLabel.append(consent, " I am at least 18 years old and I agree to take part.");
+  const consentLabel = el("label", "consent");
+  consentLabel.append(consent, el("span", null, "I am at least 18 years old and I agree to take part."));
 
-  const start = button("Start", backgroundScreen);
+  const start = button("Start", questionsScreen);
   const narrow = el(
     "p",
     "warning",
@@ -75,96 +99,74 @@ function welcomeScreen() {
   window.addEventListener("resize", update);
 
   const data = [
-    "It is anonymous: we do not ask for your name or email.",
-    "We record your answers, how long each one takes, and a few background questions.",
-    "The data is used only for a university course report.",
-    "Taking part is voluntary. You can stop at any time by closing the page; answers given up to that point are kept.",
+    "Anonymous: no name, no email.",
+    "We record your answers and how long each one takes.",
+    "Used only for a university course report.",
+    "Voluntary. Close the page to stop; answers given so far are kept.",
   ];
-  if (CONFIG.CONTACT) data.push("Questions? Contact " + CONFIG.CONTACT + ".");
+  if (CONFIG.CONTACT) data.push("Questions? " + CONFIG.CONTACT);
 
-  show(
-    el("h1", null, "Reviewing changes: a short study"),
+  showCard(
+    el("h1", null, "Can you spot what changed?"),
     el(
       "p",
-      null,
-      "Thank you for your interest. This study is part of a university course project. It looks at how people check changes made to short pieces of code or text."
+      "lead",
+      "A short study on how people check changes made to small pieces of code and text. No programming knowledge needed."
     ),
-    el("h2", null, "What you will do"),
-    bulletList([
-      "Answer a few background questions.",
-      "Look at " + SCENARIOS.length + " short changes and say, for each one, whether it does what was asked.",
-      "It takes about 10 minutes. No programming knowledge is needed.",
-      "Please do it in one go, on a laptop or desktop, without interruptions.",
-    ]),
-    el("h2", null, "Your data"),
-    bulletList(data),
+    box(
+      "columns",
+      box(
+        "panel",
+        el("h2", null, "What you will do"),
+        bulletList([
+          "Answer 3 quick questions.",
+          "Check " + SCENARIOS.length + " small changes.",
+          "About 10 minutes, in one go, on a laptop or desktop.",
+        ])
+      ),
+      box("panel", el("h2", null, "Your data"), bulletList(data))
+    ),
     consentLabel,
     narrow,
-    el("div", "actions", null)
+    box("actions", start)
   );
-  app.querySelector(".actions").append(start);
   update();
 }
 
-// ---------- 2. background form ----------
+// ---------- 2. three questions ----------
 
+// A question answered by picking one of a few options.
 function choiceField(name, question, options) {
   const field = el("fieldset", "field");
+  field.dataset.name = name;
   field.append(el("legend", null, question));
+  const chips = el("div", "chips");
   for (const [value, label] of options) {
     const input = el("input");
     input.type = "radio";
     input.name = name;
     input.value = value;
-    input.required = true;
-    const row = el("label", "check");
-    row.append(input, " " + label);
-    field.append(row);
+    const chip = el("label", "chip");
+    chip.append(input, el("span", null, label));
+    chips.append(chip);
   }
+  field.append(chips);
   return field;
 }
 
-function backgroundScreen() {
+function questionsScreen() {
   const form = el("form");
+  form.noValidate = true;
 
-  const ageField = el("div", "field");
-  const age = el("input");
-  age.type = "number";
-  age.name = "age";
-  age.id = "age";
-  age.min = 18;
-  age.max = 99;
-  age.required = true;
-  const ageLabel = el("label", "legend", "How old are you?");
-  ageLabel.htmlFor = "age";
-  ageField.append(ageLabel, age);
+  const readsCode = choiceField("reads_code", "Can you easily read code like this?", [
+    ["yes", "Yes"],
+    ["no", "No"],
+  ]);
+  readsCode
+    .querySelector("legend")
+    .after(el("pre", "sample", "def price(age):\n    if age < 12: return 5\n    return 10"));
 
-  const sample = el("pre", "sample", "def price(age):\n    if age < 12: return 5\n    return 10");
-  const readsCode = choiceField(
-    "reads_code",
-    "Can you comfortably read simple code like the example below?",
-    [
-      ["yes", "Yes"],
-      ["no", "No"],
-    ]
-  );
-  readsCode.append(sample);
-
-  form.append(
-    ageField,
-    choiceField("gender", "What is your gender?", [
-      ["female", "Female"],
-      ["male", "Male"],
-      ["other", "Non-binary or other"],
-      ["no_answer", "Prefer not to say"],
-    ]),
-    choiceField("occupation", "What do you do?", [
-      ["student_cs", "Student in computer science or a related field"],
-      ["student_other", "Student in another field"],
-      ["professional_it", "I work in software or IT"],
-      ["professional_other", "I work in another field"],
-      ["other", "Other"],
-    ]),
+  const fields = [
     choiceField("programming_experience", "How much programming experience do you have?", [
       ["none", "None"],
       ["lt1", "Less than 1 year"],
@@ -174,7 +176,7 @@ function backgroundScreen() {
     ]),
     choiceField(
       "diff_familiarity",
-      "How often do you look at views that highlight the changes between two versions of a file or document (for example a \"diff\" on GitHub, or tracked changes in a text editor)?",
+      "How often do you review \"diffs\", i.e. views that highlight what changed between two versions of a file?",
       [
         ["never", "Never"],
         ["rarely", "A few times ever"],
@@ -182,23 +184,37 @@ function backgroundScreen() {
         ["weekly", "Every week or more"],
       ]
     ),
-    readsCode
-  );
+    readsCode,
+  ];
 
+  const missing = el("p", "warning", "Please answer all three questions.");
+  missing.hidden = true;
   const submit = el("button", "primary", "Continue");
   submit.type = "submit";
-  const actions = el("div", "actions");
-  actions.append(submit);
-  form.append(actions);
+  form.append(...fields, missing, box("actions", submit));
+
+  // Clear the "please answer" marks as soon as a question gets answered.
+  form.addEventListener("change", (event) => {
+    event.target.closest(".field").classList.remove("missing");
+    if (!form.querySelector(".field.missing")) missing.hidden = true;
+  });
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const answers = Object.fromEntries(new FormData(form));
+    let complete = true;
+    for (const field of fields) {
+      const answered = field.dataset.name in answers;
+      field.classList.toggle("missing", !answered);
+      if (!answered) complete = false;
+    }
+    missing.hidden = complete;
+    if (!complete) return;
     startSession(answers);
     instructionsScreen();
   });
 
-  show(el("h1", null, "About you"), form);
+  showCard(el("h1", null, "Three quick questions"), form);
 }
 
 // Creates the session and saves it. A session is one sitting: reloading the
@@ -223,9 +239,6 @@ function startSession(answers) {
     is_test: state.isTest,
     track: state.track,
     list: state.list,
-    age: Number(answers.age),
-    gender: answers.gender,
-    occupation: answers.occupation,
     programming_experience: answers.programming_experience,
     diff_familiarity: answers.diff_familiarity,
     reads_code: answers.reads_code === "yes",
@@ -239,59 +252,56 @@ function startSession(answers) {
 
 // ---------- 3. instructions ----------
 
-function instructionsScreen() {
-  const material =
-    state.track === "code" ? "a short Python function" : "a short set of everyday rules";
-  const practice = buildPractice(PRACTICE);
-
-  show(
-    el("h1", null, "How it works"),
-    bulletList([
-      "Each task shows a change request and a modification that was made to " + material + ".",
-      "The modification is shown as a \"diff\": lines marked − on red are the old version, lines marked + on green are the new version. Unmarked lines did not change.",
-      "Diffs come in two formats. In one, the old and new lines are in a single column. In the other, the old version is on the left and the new version is on the right. You will see both.",
-      "Answer Yes if the modification does what was requested and nothing else. Answer No if anything else was changed as well.",
-      "Answer as accurately as you can, without taking longer than you need. There is no time limit. Time is measured from the moment a task appears until you click Yes or No.",
-      "An answer cannot be changed after you click. Between tasks you can pause for as long as you like.",
-      "Please stay on this page while a task is open.",
-    ]),
-    el(
-      "p",
-      null,
-      "First there are " + practice.length + " practice tasks. They do not count, and you will be told the right answer."
-    ),
-    actionsWith(button("Start practice", () => runTrials(practice, "practice", practiceDoneScreen)))
-  );
+function step(number, title, text) {
+  return box("step", el("span", "step-number", number), el("h2", null, title), el("p", null, text));
 }
 
-function actionsWith(...nodes) {
-  const box = el("div", "actions");
-  box.append(...nodes);
-  return box;
+function instructionsScreen() {
+  const practice = buildPractice(PRACTICE);
+  showCard(
+    el("h1", null, "How it works"),
+    box(
+      "steps",
+      step("1", "Read the request", "It says what should change."),
+      step("2", "Check the change", "− red is the old version, + green is the new one."),
+      step("3", "Answer", "Yes if only the request was done. No if anything else changed too.")
+    ),
+    el("p", "note", "Each task is timed and answers are final, so be accurate but do not linger."),
+    box(
+      "actions",
+      button("Try " + practice.length + " practice tasks", () => runTrials(practice, "practice", practiceDoneScreen))
+    )
+  );
 }
 
 function practiceDoneScreen() {
   const trials = buildTrials(SCENARIOS, state.list);
-  show(
-    el("h1", null, "Practice finished"),
+  showCard(
+    el("h1", null, "Ready?"),
     el(
       "p",
-      null,
-      "The " + trials.length + " real tasks start now. From here on you will not be told whether your answer was right."
+      "lead",
+      "Now the " + trials.length + " real tasks. You will no longer be told whether you were right."
     ),
-    actionsWith(button("Start", () => runTrials(trials, "main", endScreen)))
+    box("actions", button("Start", () => runTrials(trials, "main", endScreen)))
   );
 }
 
 // ---------- 4. tasks ----------
 
-// Shows the trials one after the other, then calls done().
+// Shows the trials one after the other, then calls done(). In the main
+// phase, a break the participant asked for is taken between two tasks.
 function runTrials(trials, phase, done) {
   let index = 0;
 
   function next() {
     if (index >= trials.length) {
       done();
+      return;
+    }
+    if (state.breakRequested) {
+      state.breakRequested = false;
+      breakScreen(index, trials.length, next);
       return;
     }
     const trial = trials[index];
@@ -301,27 +311,53 @@ function runTrials(trials, phase, done) {
   next();
 }
 
+// The break button never stops the clock of the task on screen. It only
+// asks for a pause before the next task, so response times stay clean.
+function breakButton() {
+  const b = el("button", "ghost");
+  b.type = "button";
+  function update() {
+    b.textContent = state.breakRequested ? "Break after this task ✓" : "Take a break";
+    b.classList.toggle("on", state.breakRequested);
+    b.title = state.breakRequested
+      ? "Click to cancel the break"
+      : "Pause after you answer this task";
+  }
+  b.addEventListener("click", () => {
+    state.breakRequested = !state.breakRequested;
+    update();
+  });
+  update();
+  return b;
+}
+
 function taskScreen(trial, phase, number, total, next) {
   const s = trial.scenario;
-  const label = phase === "practice" ? "Practice task " : "Task ";
+  const practice = phase === "practice";
 
   const diffSlot = el("div", "diff-slot");
   renderDiff(diffSlot, s[state.track].before, s[state.track].after, trial.layout, state.track);
 
-  const request = el("div", "request");
-  request.append(el("span", "request-label", "Change request"), el("span", null, s.request + REQUEST_SUFFIX));
+  const request = box(
+    "request",
+    el("span", "request-label", "Change request"),
+    el("p", null, s.request + REQUEST_SUFFIX)
+  );
 
   const yes = button("Yes", () => answer("yes"), "answer");
   const no = button("No", () => answer("no"), "answer");
   yes.disabled = true;
   no.disabled = true;
-  const question = el("div", "question");
-  question.append(el("p", null, QUESTION), actionsWith(yes, no));
+  const question = box("question", el("p", null, QUESTION), box("answers", yes, no));
 
-  show(el("p", "progress", label + number + " of " + total), request, diffSlot, question);
+  const side = box("top-side", el("span", "progress-text", (practice ? "Practice " : "Task ") + number + " of " + total));
+  if (!practice && number < total) side.append(breakButton());
+  const fill = el("i");
+  fill.style.width = ((number - 1) / total) * 100 + "%";
 
-  // Timing. The clock starts once the task has actually been painted, and
-  // the buttons only work from that moment.
+  show("wide", box("topbar", brand(), side), box("progress-bar", fill), request, diffSlot, question);
+
+  // Timing. The clock starts once the task has actually been painted.
   let startedAt = null;
   let hiddenSince = null;
   let hiddenMs = 0;
@@ -350,6 +386,7 @@ function taskScreen(trial, phase, number, total, next) {
   function answer(value) {
     if (startedAt === null) return;
     const rt = performance.now() - startedAt;
+    if (rt < MIN_ANSWER_MS) return;
     startedAt = null;
     state.inTask = false;
     document.removeEventListener("visibilitychange", onVisibility);
@@ -377,10 +414,10 @@ function taskScreen(trial, phase, number, total, next) {
       answered_at: new Date().toISOString(),
     });
 
-    if (phase === "practice") {
+    if (practice) {
       showFeedback(value, isCorrect);
     } else {
-      pauseScreen(number, total, next);
+      next();
     }
   }
 
@@ -388,27 +425,28 @@ function taskScreen(trial, phase, number, total, next) {
   function showFeedback(value, isCorrect) {
     const explanation = s.correct
       ? "Only the requested change was made, so the right answer is Yes."
-      : "The requested change was made, but something else changed too: " +
-        s.unintended +
+      : "The request was done, but something else changed too: " +
+        s.unintended.charAt(0).toLowerCase() +
+        s.unintended.slice(1) +
         " So the right answer is No.";
-    const box = el("div", "feedback " + (isCorrect ? "good" : "bad"));
-    box.append(
-      el("p", "feedback-title", "You answered " + (value === "yes" ? "Yes" : "No") + ". " + (isCorrect ? "That is right." : "That is not right.")),
-      el("p", null, explanation),
-      actionsWith(button("Next", next))
+    const text = box(
+      "feedback-text",
+      el("p", "feedback-title", (isCorrect ? "Right. " : "Not quite. ") + "You answered " + (value === "yes" ? "Yes" : "No") + "."),
+      el("p", null, explanation)
     );
-    question.replaceWith(box);
+    question.replaceWith(box("feedback " + (isCorrect ? "good" : "bad"), text, button("Next", next)));
   }
 }
 
-// Untimed break between two measured tasks.
-function pauseScreen(number, total, next) {
-  const last = number === total;
-  show(
-    el("p", "progress", "Task " + number + " of " + total + " done"),
-    el("h1", null, "Answer saved"),
-    el("p", null, last ? "That was the last task." : "Take a short break if you like. The next task starts as soon as you click the button."),
-    actionsWith(button(last ? "Finish" : "Next task", next))
+function breakScreen(done, total, next) {
+  showCard(
+    el("h1", null, "Paused"),
+    el(
+      "p",
+      "lead",
+      done + " of " + total + " tasks done. Take your time. The next task starts when you click Continue."
+    ),
+    box("actions", button("Continue", next))
   );
 }
 
@@ -424,7 +462,7 @@ function downloadCsv() {
 }
 
 function endScreen() {
-  const message = el("p", "save-status");
+  const message = el("p", "lead save-status");
   const download = button("Download my answers (CSV)", downloadCsv, "secondary");
 
   function update(status) {
@@ -449,12 +487,7 @@ function endScreen() {
   update(Store.status());
   Store.flush();
 
-  show(
-    el("h1", null, "Thank you!"),
-    el("p", null, "You have finished the study."),
-    message,
-    actionsWith(download)
-  );
+  showCard(el("div", "done-mark", "✓"), el("h1", null, "Thank you!"), message, box("actions", download));
 }
 
 // Warn before leaving while a task is on screen.
