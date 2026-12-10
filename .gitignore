@@ -1,0 +1,49 @@
+# OS files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Logs and temp files
+*.log
+logs/
+*.tmp
+*.bak
+tmp/
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Build output and caches
+dist/
+build/
+out/
+coverage/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Office lock files
+~$*
+
+# PDFs
+*.pdf
