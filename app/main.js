@@ -55,10 +55,9 @@ function bulletList(items) {
   return ul;
 }
 
-// The little red/green mark and the study name.
+// The study name.
 function brand() {
-  const mark = box("mark", el("i", "mark-del"), el("i", "mark-add"));
-  return box("brand", mark, el("span", null, "Review study"));
+  return box("brand", el("span", null, "Review study"));
 }
 
 // Text screens sit in a narrow card; task screens use the full width.
@@ -99,12 +98,13 @@ function welcomeScreen() {
   window.addEventListener("resize", update);
 
   const data = [
-    "Anonymous: no name, no email.",
-    "We record your answers and how long each one takes.",
+    "Anonymous: no name, no email. A random ID is kept in this browser to recognise a repeat visit.",
+    "Your answers to the 3 questions.",
+    "For each task: your answer, how long it took, and whether you switched to another tab.",
+    "Your browser type and window size, and the time of each answer.",
     "Used only for a university course report.",
     "Voluntary. Close the page to stop; answers given so far are kept.",
   ];
-  if (CONFIG.CONTACT) data.push("Questions? " + CONFIG.CONTACT);
 
   showCard(
     el("h1", null, "Can you spot what changed?"),
@@ -274,8 +274,38 @@ function instructionsScreen() {
   );
 }
 
+// The real tasks only start once the server has stored everything this
+// session has saved so far (the three questions and the practice answers).
+// That shows saving works for this participant before any answer that counts
+// is given.
 function practiceDoneScreen() {
   const trials = buildTrials(SCENARIOS, state.list);
+
+  const start = button("Start", () => {
+    stopWatching();
+    runTrials(trials, "main", endScreen);
+  });
+  const waiting = el(
+    "p",
+    "warning",
+    "Waiting for the connection to our server. Please check your internet connection. The Start button unlocks by itself."
+  );
+
+  // The message only appears when storing takes more than a moment.
+  let slow = false;
+  function update() {
+    const stored = Store.pending(state.sessionId) === 0;
+    start.disabled = !stored;
+    waiting.hidden = stored || !slow;
+  }
+  const stopWatching = Store.onChange(update);
+  setTimeout(() => {
+    slow = true;
+    update();
+  }, 2000);
+  update();
+  Store.flush();
+
   showCard(
     el("h1", null, "Ready?"),
     el(
@@ -283,7 +313,8 @@ function practiceDoneScreen() {
       "lead",
       "Now the " + trials.length + " real tasks. You will no longer be told whether you were right."
     ),
-    box("actions", button("Start", () => runTrials(trials, "main", endScreen)))
+    waiting,
+    box("actions", start)
   );
 }
 
@@ -452,47 +483,42 @@ function breakScreen(done, total, next) {
 
 // ---------- 5. end ----------
 
-function downloadCsv() {
-  const blob = new Blob([toCsv(Store.localRows())], { type: "text/csv" });
-  const link = el("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "review-study-" + state.participantId.slice(0, 8) + ".csv";
-  link.click();
-  URL.revokeObjectURL(link.href);
-}
-
+// Stays on "saving" until the server has stored every answer of this session.
 function endScreen() {
-  const message = el("p", "lead save-status");
-  const download = button("Download my answers (CSV)", downloadCsv, "secondary");
+  const mark = el("div", "done-mark");
+  const message = el("p", "lead");
 
-  function update(status) {
-    if (!status.remote) {
-      message.textContent =
-        "Your answers are stored in this browser only. Please download the file and send it to the person who invited you.";
-      download.hidden = false;
-    } else if (status.rejected > 0) {
-      message.textContent =
-        "Some answers could not be saved online. Please download the file and send it to the person who invited you.";
-      download.hidden = false;
-    } else if (status.pending > 0) {
-      message.textContent =
-        "Saving your answers (" + status.pending + " left). Please keep this page open. If this does not finish, download the file and send it to the person who invited you.";
-      download.hidden = false;
-    } else {
+  let slow = false;
+  function update() {
+    const left = Store.pending(state.sessionId);
+    mark.textContent = left === 0 ? "✓" : "…";
+    mark.classList.toggle("saving", left > 0);
+    if (left === 0) {
       message.textContent = "All your answers have been saved. You can close this page now.";
-      download.hidden = true;
+    } else {
+      message.textContent =
+        "Saving your answers (" + left + " left). Please keep this page open." +
+        (slow
+          ? " This is taking longer than usual. Please check your internet connection; saving finishes by itself."
+          : "");
     }
   }
   Store.onChange(update);
-  update(Store.status());
+  setTimeout(() => {
+    slow = true;
+    update();
+  }, 8000);
+  update();
   Store.flush();
 
-  showCard(el("div", "done-mark", "✓"), el("h1", null, "Thank you!"), message, box("actions", download));
+  showCard(mark, el("h1", null, "Thank you!"), message);
 }
 
-// Warn before leaving while a task is on screen.
+// Warn before leaving while a task is on screen, or while answers of this
+// session are not stored yet.
 window.addEventListener("beforeunload", (event) => {
-  if (state.inTask) event.preventDefault();
+  const unsaved = state.sessionId !== null && Store.pending(state.sessionId) > 0;
+  if (state.inTask || unsaved) event.preventDefault();
 });
 
 welcomeScreen();

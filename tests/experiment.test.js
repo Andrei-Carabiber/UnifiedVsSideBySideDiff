@@ -1,6 +1,6 @@
 // Run with: node tests/experiment.test.js
 const assert = require("node:assert/strict");
-const { shuffle, pickList, buildTrials, buildPractice, toCsv } = require("../app/experiment.js");
+const { shuffle, pickList, buildTrials, buildPractice } = require("../app/experiment.js");
 const { SCENARIOS, PRACTICE } = require("../app/scenarios.js");
 
 let passed = 0;
@@ -55,15 +55,6 @@ test("practice uses each layout once", () => {
   assert.equal(practice.length, 2);
   assert.deepEqual(practice.map((t) => t.layout).sort(), ["side_by_side", "unified"]);
   assert.deepEqual(practice.map((t) => t.scenario.id), ["p01", "p02"]);
-});
-
-test("toCsv escapes commas, quotes and line breaks", () => {
-  const csv = toCsv([
-    { a: 1, b: "plain", c: true },
-    { a: null, b: 'say "hi", ok', c: "two\nlines" },
-  ]);
-  assert.equal(csv, 'a,b,c\r\n1,plain,true\r\n,"say ""hi"", ok","two\nlines"\r\n');
-  assert.equal(toCsv([]), "");
 });
 
 console.log("\n" + passed + " tests passed");

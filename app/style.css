@@ -204,28 +204,6 @@ body {
   letter-spacing: -0.01em;
 }
 
-.mark {
-  display: grid;
-  gap: 3px;
-  width: 26px;
-}
-
-.mark i {
-  display: block;
-  height: 7px;
-  border-radius: 3px;
-}
-
-.mark-del {
-  width: 18px;
-  background: #ff8f8a;
-}
-
-.mark-add {
-  width: 26px;
-  background: #4ac26b;
-}
-
 .card {
   margin-top: 20px;
   padding: 36px 40px;
@@ -595,4 +573,9 @@ button.answer:disabled {
   color: #1a7f37;
   font-size: 26px;
   font-weight: 700;
+}
+
+.done-mark.saving {
+  background: #eef0f4;
+  color: var(--muted);
 }

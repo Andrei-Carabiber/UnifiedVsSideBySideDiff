@@ -107,8 +107,11 @@ test("every scenario diffs as expected in both tracks and layouts", () => {
 
 // Longer lines would wrap in the side-by-side layout but not in the unified
 // one, which would be a difference between the layouts we do not want.
+// Counting characters is only a rough guard, because the text track uses a
+// proportional font: a 64-character line did wrap on macOS. After changing a
+// line, also look at it in the side-by-side layout in a browser.
 test("no line is long enough to wrap in the side-by-side layout", () => {
-  const limit = { code: 52, text: 64 };
+  const limit = { code: 52, text: 62 };
   for (const s of [...SCENARIOS, ...PRACTICE]) {
     for (const track of ["code", "text"]) {
       for (const line of [...s[track].before, ...s[track].after]) {

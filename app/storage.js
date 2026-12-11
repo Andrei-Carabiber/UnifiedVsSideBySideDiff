@@ -1,44 +1,44 @@
-// Saves rows as soon as they exist, so nothing is lost if a participant
-// closes the page halfway.
+// Stores every row in Supabase, and keeps it until the server has confirmed
+// that it is stored.
 //
-// Every row goes to two places:
-//   1. a log in the browser's localStorage (used for the CSV download)
-//   2. an outbox that is sent to Supabase one row at a time
-// A row stays in the outbox until the server confirms it, and sending is
-// retried every few seconds, so a short network problem loses nothing.
+// A new row first goes into an outbox in the browser's localStorage. The
+// outbox is then sent one row at a time, in the order the rows were saved.
+// A row only leaves the outbox once the server says it is stored. Until then
+// it is sent again: every few seconds, when the connection comes back, and
+// the next time this page is opened in the same browser. A row is never
+// dropped.
 //
 // Needs config.js loaded first.
 
 const Store = (() => {
-  const LOG_KEY = "ee_log";
   const OUTBOX_KEY = "ee_outbox";
-  const FAILED_KEY = "ee_failed";
-  const RETRY_MS = 5000;
+  const RETRY_MS = 5000; // how often the outbox is sent again
+  const REFUSED_WAIT_MS = 30000; // a row the server refused waits this long
+  const TIMEOUT_MS = 15000; // a request without an answer counts as failed
 
   // Primary key column of each table, used to recognise a row.
   const KEYS = { sessions: "session_id", responses: "response_id" };
 
-  // localStorage can be unavailable (private mode); fall back to memory.
+  // localStorage can be unavailable or full. A value that could not be
+  // written there is kept in memory, and read from there, until a later
+  // write succeeds.
   const memory = {};
   function read(key, fallback) {
+    if (key in memory) return memory[key];
     try {
       const raw = localStorage.getItem(key);
       return raw === null ? fallback : JSON.parse(raw);
     } catch (e) {
-      return key in memory ? memory[key] : fallback;
+      return fallback;
     }
   }
   function write(key, value) {
-    memory[key] = value;
     try {
       localStorage.setItem(key, JSON.stringify(value));
+      delete memory[key];
     } catch (e) {
-      // kept in memory only
+      memory[key] = value;
     }
-  }
-
-  function remoteEnabled() {
-    return Boolean(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY);
   }
 
   function rowId(item) {
@@ -50,12 +50,17 @@ const Store = (() => {
     write(OUTBOX_KEY, read(OUTBOX_KEY, []).filter((x) => rowId(x) !== id));
   }
 
-  // Returns "saved", "retry" (temporary problem) or "rejected" (the server
-  // refused the row and trying again will not help).
+  // Returns
+  //   "saved"    the row is in the database
+  //   "retry"    the server could not be reached, or is overloaded
+  //   "refused"  the server answered, but did not store the row
   async function send(item) {
-    let res;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let status;
+    let problem;
     try {
-      res = await fetch(CONFIG.SUPABASE_URL + "/rest/v1/" + item.table, {
+      const res = await fetch(CONFIG.SUPABASE_URL + "/rest/v1/" + item.table, {
         method: "POST",
         headers: {
           apikey: CONFIG.SUPABASE_KEY,
@@ -65,85 +70,97 @@ const Store = (() => {
         },
         body: JSON.stringify(item.row),
         keepalive: true,
+        signal: controller.signal,
       });
+      if (res.ok) return "saved";
+      status = res.status;
+      problem = (await res.json().catch(() => null)) || {};
     } catch (e) {
-      return "retry"; // offline or server unreachable
-    }
-    // 409 = a row with this id already exists, i.e. an earlier attempt got
-    // through but we never saw the confirmation.
-    if (res.ok || res.status === 409) return "saved";
-    if (res.status === 429 || res.status >= 500) return "retry";
-    return "rejected";
-  }
-
-  let flushing = false;
-  let listeners = [];
-
-  function notify() {
-    for (const fn of listeners) fn(status());
-  }
-
-  // Sends the outbox in order. Stops at the first temporary failure.
-  async function flush() {
-    if (flushing || !remoteEnabled()) return;
-    flushing = true;
-    try {
-      for (;;) {
-        const outbox = read(OUTBOX_KEY, []);
-        if (outbox.length === 0) break;
-        const item = outbox[0];
-        const result = await send(item);
-        if (result === "retry") break;
-        removeFromOutbox(item);
-        if (result === "rejected") {
-          write(FAILED_KEY, read(FAILED_KEY, []).concat([item]));
-        }
-        notify();
-      }
+      return "retry"; // offline, server unreachable, or no answer in time
     } finally {
-      flushing = false;
+      clearTimeout(timer);
+    }
+    // 23505 = a row with this id is already stored, i.e. an earlier attempt
+    // got through but its confirmation never arrived.
+    if (status === 409 && problem.code === "23505") return "saved";
+    if (status === 408 || status === 429 || status >= 500) return "retry";
+    console.warn("Row not stored, will try again:", item.table, status, problem);
+    return "refused";
+  }
+
+  // When a refused row may be sent again, by row id.
+  const waitUntil = {};
+
+  let listeners = [];
+  function notify() {
+    for (const fn of listeners.slice()) fn();
+  }
+
+  // Sends the outbox in order. Stops when the server cannot be reached. A
+  // refused row stays in the outbox and is skipped for a while, so that the
+  // rows after it are still sent.
+  async function sendOutbox() {
+    for (;;) {
+      const now = Date.now();
+      const item = read(OUTBOX_KEY, []).find((x) => !(waitUntil[rowId(x)] > now));
+      if (!item) return;
+      const result = await send(item);
+      if (result === "retry") return;
+      if (result === "saved") {
+        removeFromOutbox(item);
+        delete waitUntil[rowId(item)];
+      } else {
+        waitUntil[rowId(item)] = Date.now() + REFUSED_WAIT_MS;
+      }
       notify();
     }
   }
 
-  function save(table, row) {
-    const item = { table, row };
-    write(LOG_KEY, read(LOG_KEY, []).concat([item]));
-    if (remoteEnabled()) {
-      write(OUTBOX_KEY, read(OUTBOX_KEY, []).concat([item]));
-      flush();
+  // Starts sending the outbox, unless that is already going on. The returned
+  // promise ends when this round of sending is over.
+  let sending = null;
+  function flush() {
+    if (!sending) {
+      sending = sendOutbox().finally(() => {
+        sending = null;
+      });
     }
+    return sending;
   }
 
-  function status() {
-    return {
-      remote: remoteEnabled(),
-      pending: read(OUTBOX_KEY, []).length,
-      rejected: read(FAILED_KEY, []).length,
-    };
+  function save(table, row) {
+    write(OUTBOX_KEY, read(OUTBOX_KEY, []).concat([{ table, row }]));
+    notify();
+    flush();
   }
 
+  // How many rows are not stored yet: all of them, or only those of one
+  // session.
+  function pending(sessionId) {
+    const outbox = read(OUTBOX_KEY, []);
+    if (!sessionId) return outbox.length;
+    return outbox.filter((x) => x.row.session_id === sessionId).length;
+  }
+
+  // Calls fn whenever the outbox changes. Returns a function that stops it.
   function onChange(fn) {
     listeners.push(fn);
-  }
-
-  // Everything this browser has recorded, as flat rows: one per answer,
-  // with the columns of its session added.
-  function localRows() {
-    const log = read(LOG_KEY, []);
-    const sessions = {};
-    for (const item of log) {
-      if (item.table === "sessions") sessions[item.row.session_id] = item.row;
-    }
-    return log
-      .filter((item) => item.table === "responses")
-      .map((item) => Object.assign({}, sessions[item.row.session_id], item.row));
+    return () => {
+      listeners = listeners.filter((x) => x !== fn);
+    };
   }
 
   if (typeof window !== "undefined") {
     setInterval(flush, RETRY_MS);
-    window.addEventListener("online", flush);
+    window.addEventListener("online", () => flush());
+    window.addEventListener("pagehide", () => flush());
+    flush(); // rows left over from an earlier visit
   }
 
-  return { save, flush, status, onChange, localRows, read, write };
+  return { save, flush, pending, onChange, read, write };
 })();
+
+// Lets the same file be loaded by Node for tests.
+if (typeof module !== "undefined") {
+  module.exports = { Store };
+}

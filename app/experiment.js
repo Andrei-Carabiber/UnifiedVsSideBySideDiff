@@ -40,21 +40,6 @@ function buildPractice(practice, random) {
   return practice.map((scenario, i) => ({ scenario, layout: layouts[i % 2] }));
 }
 
-// Turns a list of flat objects into CSV text. Columns are taken from the
-// first row.
-function toCsv(rows) {
-  if (rows.length === 0) return "";
-  const columns = Object.keys(rows[0]);
-  const cell = (value) => {
-    if (value === null || value === undefined) return "";
-    const text = String(value);
-    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-  };
-  const lines = [columns.join(",")];
-  for (const row of rows) lines.push(columns.map((c) => cell(row[c])).join(","));
-  return lines.join("\r\n") + "\r\n";
-}
-
 if (typeof module !== "undefined") {
-  module.exports = { LISTS, shuffle, pickList, buildTrials, buildPractice, toCsv };
+  module.exports = { LISTS, shuffle, pickList, buildTrials, buildPractice };
 }
