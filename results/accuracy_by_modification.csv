@@ -1,0 +1,5 @@
+modification,layout,correct_answers,answers,accuracy
+correct (answer Yes),side_by_side,63,64,0.984
+correct (answer Yes),unified,63,64,0.984
+incorrect (answer No),side_by_side,55,64,0.859
+incorrect (answer No),unified,59,64,0.922

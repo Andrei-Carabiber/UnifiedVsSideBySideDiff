@@ -1,0 +1,8 @@
+comparison,n,mean_unified,mean_side_by_side,mean_diff,sd_diff,ci95_low,ci95_high,t,df,p_two_tailed,p_one_tailed_sbs_lower,cohen_d,n_sbs_higher,n_equal,n_sbs_lower
+"accuracy, all participants",16,0.9531,0.9219,-0.0312,0.0968,-0.0828,0.0203,-1.2910,15,0.2162,0.1081,-0.3478,2,9,5
+"accuracy, code track",14,0.9732,0.9375,-0.0357,0.1032,-0.0953,0.0239,-1.2952,13,0.2178,0.1089,-0.4640,2,7,5
+"response time (s), all participants",16,14.0132,16.0036,1.9904,5.6030,-0.9952,4.9760,1.4210,15,0.1758,0.9121,0.2793,9,0,7
+"response time (s), code track",14,14.7001,16.8502,2.1501,5.9814,-1.3035,5.6036,1.3450,13,0.2016,0.8992,0.2959,8,0,6
+"response time (s), wrong answers included, all participants",16,14.0716,15.6947,1.6231,5.0620,-1.0742,4.3205,1.2826,15,0.2191,0.8905,0.2381,9,0,7
+"accuracy, guessing session included",17,0.9338,0.8971,-0.0368,0.0965,-0.0864,0.0128,-1.5713,16,0.1357,0.0678,-0.2909,2,9,6
+"response time (s), guessing session included",17,13.2259,15.1032,1.8773,5.4451,-0.9223,4.6769,1.4215,16,0.1744,0.9128,0.2428,10,0,7

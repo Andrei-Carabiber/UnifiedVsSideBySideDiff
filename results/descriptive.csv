@@ -1,0 +1,13 @@
+measure,participants,layout,n,min,q1,median,q3,max,mean,sd
+accuracy,all,unified,16,0.750,0.875,1.000,1.000,1.000,0.953,0.077
+accuracy,all,side_by_side,16,0.750,0.875,1.000,1.000,1.000,0.922,0.101
+accuracy,code,unified,14,0.875,1.000,1.000,1.000,1.000,0.973,0.053
+accuracy,code,side_by_side,14,0.750,0.875,1.000,1.000,1.000,0.938,0.095
+accuracy,text,unified,2,0.750,0.781,0.812,0.844,0.875,0.812,0.088
+accuracy,text,side_by_side,2,0.750,0.781,0.812,0.844,0.875,0.812,0.088
+median_rt_s,all,unified,16,7.833,10.085,11.502,16.467,27.259,14.013,5.981
+median_rt_s,all,side_by_side,16,7.492,10.421,12.675,18.891,36.844,16.004,8.110
+median_rt_s,code,unified,14,7.850,10.337,13.180,17.960,27.259,14.700,6.076
+median_rt_s,code,side_by_side,14,7.933,10.706,14.146,20.492,36.844,16.850,8.288
+median_rt_s,text,unified,2,7.833,8.519,9.205,9.891,10.577,9.205,1.940
+median_rt_s,text,side_by_side,2,7.492,8.785,10.078,11.371,12.663,10.078,3.657
